@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LazyCut · Монтаж</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#141516;color:#f3f3ee;font:15px system-ui,sans-serif}
+main{max-width:1250px;margin:0 auto;padding:24px 4% 40px}header,nav,.row,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin:0 0 24px}h1{display:flex;align-items:center;gap:10px;font-size:26px;letter-spacing:-1px;margin:0 auto 0 0}
+svg{width:31px;height:31px}button,input,select,.file{font:inherit;border-radius:6px;color:inherit;padding:9px 13px;border:1px solid #474947;background:#232527}
+button,.file{cursor:pointer;font-size:14px;font-weight:550}button:hover:not(:disabled),.file:hover{border-color:#cded78}button:disabled{opacity:.45;cursor:default}
+button.key{color:#151714;background:#cdf081;border-color:#cdf081}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #a1c8ff;outline-offset:2px}
+section{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:20px}article{min-width:0}
+#stage{position:relative;aspect-ratio:16/9;background:#090a0a;display:grid;place-items:center;overflow:hidden;border-radius:8px}
+video{display:block;width:100%;height:100%;max-height:100%;position:absolute;inset:0;object-fit:contain}
+#empty{position:relative;text-align:center;margin:12px;line-height:1.5}#empty b{display:block;font-size:20px;margin-bottom:6px}#empty p,small,label,#notice{color:#b8bdb9}
+nav{margin:12px 0 0}nav button{min-width:42px}output{font:13px ui-monospace,monospace;color:#d9edac;margin-left:auto}aside{padding:18px;background:#1e2022;border-radius:9px}
+aside input,select{display:block;width:100%;min-width:0;padding:8px;margin:6px 0 12px;background:#17191a;color:#fff}
+.row>*{flex:1;min-width:0}label{font-size:13px}h2{font-size:16px;margin:0 0 14px}input[type=range]{width:100%;padding:0;accent-color:#ccec82;margin:12px 0 0}#name{margin-bottom:16px}
+#strip{display:flex;gap:4px;overflow-x:auto;padding:5px 0 9px;min-height:78px}#strip button{min-width:102px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;background:#2a393e;border:1px solid #47636a;padding:10px 12px}
+#strip button[aria-current=true]{background:#374227;border-color:#cdec82;color:#e0f6ad}#strip small{margin-top:6px;display:block;font:12px monospace}
+footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{margin-right:auto}#notice{margin:12px 0;font-size:14px}
+#delete{color:#ffaf98}#source{display:block;overflow-wrap:anywhere;margin-top:14px}
+@media(max-width:790px){section{grid-template-columns:100%}main{padding:16px 12px}h1{width:100%;margin-bottom:7px}button{font-size:13px;padding:8px}nav{gap:5px}output{font-size:12px}aside{padding:14px}}
+</style>
+<main>
+<header>
+<h1><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#cdf081" d="M0 3h18L6 29H0zM25 3h7v26H13z"/></svg>LazyCut</h1>
+<input id="media" type="file" accept="video/*" multiple hidden><input id="json" type="file" accept="application/json,.json" hidden>
+<button id="add">+ Видео</button><button id="load">Открыть проект</button><button id="save" class="key">Сохранить JSON</button>
+</header>
+<section><article>
+<div id="stage"><video id="v" playsinline preload="metadata"></video>
+<div id="empty"><b>Новый монтаж</b><p>Добавьте видео или откройте проект JSON.<br>Медиа остаются на устройстве.</p><button id="begin" class="key">Выбрать видео</button></div></div>
+<input aria-label="Кадр в исходном фрагменте" type="range" id="seek" min="0" max="1" value="0">
+<nav><button id="prev" aria-label="Кадр назад">−1</button><button id="play">Смотреть</button><button id="next" aria-label="Кадр вперёд">+1</button><button id="split">Разрезать</button><output id="time">—</output></nav>
+</article>
+<aside><h2>Фрагмент</h2>
+<label>Название<input id="name" maxlength="100" placeholder="Название плана"></label>
+<div class="row"><label>Начало<input id="start" min="0" step="1" type="number"></label><label>Конец, исключая<input id="end" min="1" step="1" type="number"></label></div>
+<div class="row"><label>Скорость, ×<input id="speed" step="0.05" min="0.25" max="4" type="number"></label><label>Громкость, %<input id="gain" step="1" min="0" max="200" type="number"></label></div>
+<div class="row"><button id="left">←</button><button id="right">→</button><button id="delete">Убрать</button></div>
+<small id="source">Нет исходника</small>
+</aside></section>
+<footer><b>Монтаж</b><small id="total"></small></footer><div id="strip"></div>
+<p id="notice" role="status">Сохраните проект рядом с исходниками. Финальный MP4 собирает движок LazyCut.</p>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),v=$('v'),files=new Map(),msg=t=>$('notice').textContent=t;
+let project={version:1,width:1280,height:720,fps:30,clips:[]},index=0,playing=false,revision=0;
+const clips=()=>project.clips,cur=()=>clips()[index],source=()=>files.get(cur()?.src),frames=c=>Math.max(1,Math.round((c.end-c.start)/c.speed));
+function stop(){playing=false;v.pause();$('play').textContent='Смотреть'}
+function time(){
+ if(!cur()||!source()){$('time').textContent='—';return}
+ const frame=Math.max(cur().start,Math.min(cur().end-1,Math.round(v.currentTime*project.fps)));
+ $('seek').value=frame;$('time').textContent=frame+' / '+(cur().end-1)+' к.'}
+function track(){
+ const total=clips().reduce((s,c)=>s+frames(c),0);
+ $('total').textContent=project.width+' × '+project.height+'  ·  '+project.fps+' кадр/с  ·  '+(total/project.fps).toFixed(2)+' с';
+ $('strip').replaceChildren(...clips().map((c,i)=>{
+  const b=document.createElement('button'),s=document.createElement('small');
+  b.style.flex=frames(c)+' 0 0';b.textContent=c.title||c.src;
+  s.textContent=(i+1)+'  ·  '+(frames(c)/project.fps).toFixed(2)+' c';b.append(s);
+  b.setAttribute('aria-current',String(i===index));b.onclick=()=>select(i);return b
+ }));
+ $('strip').children[index]?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function select(i,auto=false){
+ stop();index=Math.max(0,Math.min(i,clips().length-1));const c=cur(),src=source(),rev=++revision;
+ for(const id of ['name','start','end','speed','gain','delete','save'])$(id).disabled=!c;
+ for(const id of ['play','prev','next','split','seek'])$(id).disabled=!src;
+ $('left').disabled=index===0;$('right').disabled=index+1>=clips().length;
+ for(const k of ['start','end','speed'])$(k).value=c?.[k]??'';
+ $('gain').value=c?Math.round(c.gain*100):'';$('name').value=c?.title??'';
+ $('source').textContent=c?.src??'Нет исходника';$('empty').hidden=!!src;
+ $('empty').querySelector('b').textContent=c?'Нужно видео «'+c.src+'»':'Новый монтаж';
+ track();
+ if(!src){v.removeAttribute('src');v.load();time();return}
+ $('seek').min=c.start;$('seek').max=c.end-1;
+ const ready=()=>{if(rev!==revision)return;v.currentTime=c.start/project.fps;time();if(auto)run()};
+ v.onloadedmetadata=null;
+ if(v.src===src.url&&v.readyState)ready();
+ else{v.onloadedmetadata=ready;v.src=src.url}
+}
+function run(){
+ if(!source())return;
+ v.playbackRate=cur().speed;v.volume=Math.min(1,cur().gain);v.preservesPitch=true;
+ playing=true;$('play').textContent='Пауза';v.play().catch(e=>{if(playing){stop();msg(e.message)}})
+}
+function tick(){
+ if(playing&&cur()&&(v.ended||v.currentTime*project.fps>=cur().end-.05)){
+  if(index+1<clips().length)select(index+1,true);else select(0)
+ }
+ if(playing)time();requestAnimationFrame(tick)
+}
+function seek(n){if(!source())return;stop();v.currentTime=Math.min(cur().end-1,Math.max(cur().start,n))/project.fps;time()}
+$('play').onclick=()=>playing?stop():run();$('seek').oninput=e=>seek(+e.target.value);
+$('prev').onclick=()=>seek(+$('seek').value-1);$('next').onclick=()=>seek(+$('seek').value+1);
+$('split').onclick=()=>{
+ const k=+$('seek').value,c=cur();if(k<=c.start||k>=c.end)return msg('Поставьте курсор внутри плана.');
+ clips().splice(index+1,0,{...c,start:k});c.end=k;select(index+1)
+};
+$('delete').onclick=()=>{clips().splice(index,1);select(index)};
+function move(d){const x=clips().splice(index,1)[0];clips().splice(index+d,0,x);select(index+d)}
+$('left').onclick=()=>move(-1);$('right').onclick=()=>move(1);
+function valid(c,fps){
+ const src=files.get(c.src);
+ return typeof c.src==='string'&&Number.isInteger(c.start)&&Number.isInteger(c.end)&&c.start>=0&&c.end>c.start&&
+  (!src||c.end<=Math.ceil(src.seconds*fps-1e-5))&&Number.isFinite(c.speed)&&c.speed>=.25&&c.speed<=4&&
+  Number.isFinite(c.gain)&&c.gain>=0&&c.gain<=2&&typeof c.title==='string'
+}
+for(const k of ['start','end','speed','name','gain'])$(k).onchange=e=>{
+ const c={...cur()};c[k==='name'?'title':k]=k==='name'?e.target.value:+e.target.value/(k==='gain'?100:1);
+ if(valid(c,project.fps)){clips()[index]=c;msg('Границы указаны в кадрах исходника. Конец в план не входит.')}
+ else msg('Проверьте границы фрагмента, скорость и громкость. Изменение отменено.');
+ select(index)
+};
+$('begin').onclick=$('add').onclick=()=>$('media').click();$('load').onclick=()=>$('json').click();
+$('media').onchange=async e=>{
+ stop();const list=Array.from(e.target.files);e.target.value='';
+ for(const f of list){
+  if(files.has(f.name)){msg('Это имя уже используется. Выберите файл с другим именем.');continue}
+  const tag=document.createElement('video'),url=URL.createObjectURL(f);
+  const ok=await new Promise(res=>{tag.onloadedmetadata=()=>res(true);tag.onerror=()=>res(false);tag.preload='metadata';tag.src=url});
+  if(!ok||!Number.isFinite(tag.duration)||!tag.videoWidth){URL.revokeObjectURL(url);msg('Видео не поддерживается браузером.');continue}
+  const n=Math.ceil(tag.duration*project.fps-1e-5);
+  if(clips().some(c=>c.src===f.name&&c.end>n)){URL.revokeObjectURL(url);msg('Видео короче требуемого.');continue}
+  files.set(f.name,{url,seconds:tag.duration});
+  if(!clips().some(c=>c.src===f.name)){
+   clips().push({src:f.name,start:0,end:n,title:f.name.replace(/\.[^.]+$/,''),speed:1,gain:1});index=clips().length-1;
+  }
+ }
+ select(index)
+};
+$('json').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  const p=JSON.parse(await file.text());
+  if(p.version!==1||!Array.isArray(p.clips)||!p.clips.length||!Number.isInteger(p.fps)||p.fps<1||p.fps>240||
+    ![p.width,p.height].every(x=>Number.isInteger(x)&&x>=2&&x<=16384&&x%2===0))throw Error();
+  p.clips=p.clips.map(c=>({speed:1,gain:1,title:c.src,...c}));
+  if(!p.clips.every(c=>valid(c,p.fps)&&!/[\\/]/.test(c.src)))throw Error();
+  if(clips().length&&!confirm('Открыть проект вместо текущей монтажной линии?'))return;
+  project=p;select(0);msg('Добавьте через «+ Видео» файлы с такими же именами, как в проекте.');
+ }catch{msg('Проверьте формат проекта v1 и имена файлов. Для папок используйте CLI.')}
+};
+$('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
+ a.download='project.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ msg('Сохраните project.json рядом с исходниками. Сборка MP4 — python lazycut.py render project.json result.mp4');
+};
+select(0);tick();
+</script></html>
