@@ -97,14 +97,34 @@ class Export(unittest.TestCase):
         self.assertEqual(len(report['candidates']),3)
         self.assertTrue(all(not rec['ok'] for rec in report['candidates']))
 
+    def test_strict_motion_blocks_without_driver_retry(self):
+        from test_motion import samples
+        poses = samples(277)
+        poses[100]['w']['feet'][0]['heel'][2] = 50
+        with patch.object(rooks, 'prepare', return_value=[p['tick'] for p in poses]), \
+             patch.object(scene, 'calibrate', return_value=[dict(driver=x) for x in ('d1','d2')]), \
+             patch.object(scene, 'capture_all', return_value=dict(poses=poses)) as run, \
+             patch('lazycut_qc.inspect_sequence', return_value=dict(ok=True)), \
+             patch.object(scene, 'encode') as encode:
+            with self.assertRaisesRegex(ValueError, 'Motion QC failed'):
+                lazycut.render(self.project, self.movie, runtime=self.root, strict_motion=True)
+            self.assertEqual(run.call_count, 1)
+            encode.assert_not_called()
+            self.assertFalse(self.movie.exists())
+            report = json.loads(self.report.read_text())
+            self.assertFalse(report['motion_ok'])
+            self.assertEqual(report['motion']['summary']['slips'], 1)
+
     def fake_render(self, valid_after_retry):
+        from test_motion import samples
+        poses = samples(277)
         def fake_encode(directory, options, work):
             out=work/'verified.mp4'
             out.write_bytes(b'verified')
             return out, dict(decoded=277)
-        with patch.object(rooks, 'prepare', return_value=list(range(277))), \
+        with patch.object(rooks, 'prepare', return_value=[p['tick'] for p in poses]), \
              patch.object(scene, 'calibrate', return_value=[dict(driver=x) for x in ('d1','d2')]), \
-             patch.object(scene, 'capture_all', return_value=dict(render_s=5.0)) as runs, \
+             patch.object(scene, 'capture_all', return_value=dict(render_s=5.0, poses=poses)) as runs, \
              patch('lazycut_qc.inspect_sequence', side_effect=[dict(ok=False),dict(ok=valid_after_retry)]), \
              patch.object(scene, 'encode', side_effect=fake_encode) as encode:
             if valid_after_retry:

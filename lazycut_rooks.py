@@ -25,7 +25,36 @@ def verified(path, checksum):
     return data
 
 
-def prepare(runtime, work, width, threads):
+ASSETS = Path(__file__).parent / "assets"
+# The names below belong to the pinned production bundle. This read-only
+# bridge is inserted into the stage closure of the verified private copy.
+HOOK = b'return{board:G,start:it,frame:At,inspect:Z,joints:Tt,models(lt){'
+BRIDGE = (b'window.__lcRig=()=>({actors:[U,L],clip:k,time:B,camera:c,V,'
+          b'legRig:Pm,read:Yp,balance:Gn,pads:Ev,metres:Ue});')
+
+
+def instrument(data, pose_only=False):
+    if data.count(HOOK) != 1:
+        raise ValueError("Pinned motion bridge not found")
+    data = data.replace(HOOK, BRIDGE + HOOK)
+    if pose_only:
+        # Keep the original seek handler, IK, physics and shot camera. Skip only
+        # rasterization for the explicit motion-only command.
+        draw = b'(b??=Zp(n))(s,c)'
+        if data.count(draw) != 1:
+            raise ValueError("Unknown scene drawing pass")
+        data = data.replace(draw, b's.updateMatrixWorld(true),c.updateMatrixWorld(true)')
+    return data
+
+
+def install_sampler(page):
+    def script(name):
+        return (ASSETS / name).read_text(encoding="utf-8").strip().rstrip(";")
+    page.evaluate("() => {window.__lcPose = (" + script('pose-probe.js') + ")("
+                  + script('plate-probe.js') + "," + script('grip-probe.js') + ");}")
+
+
+def prepare(runtime, work, width, threads, pose_only=False):
     """Private browser settings per export. Do not modify the runtime or source."""
     data = verified(runtime / 'scene/Living-Chess-HD.html', SOURCE_SHA)
     ticks = json.loads(verified(Path(__file__).parent / 'assets/rooks-ticks.json', TICKS_SHA))
@@ -35,7 +64,7 @@ def prepare(runtime, work, width, threads):
         if data.count(src) != 1:
             raise ValueError("Unknown scene pixel cap")
         data = data.replace(src, b'Math.sqrt(2073600/(')
-    (work / 'scene.html').write_bytes(data)
+    (work / 'scene.html').write_bytes(instrument(data, pose_only))
     (work / 'xdg').mkdir(mode=0o700)
     local = work / 'browser'
     local.mkdir()
@@ -117,18 +146,65 @@ SETUP = """async data=>{
 }"""
 
 
-def capture(runtime, work, driver, width, height, threads, ticks,
-            directory, indices, barrier=None, progress=False):
-    from playwright.sync_api import sync_playwright
-    env = environment(runtime, work, driver, threads)
+def launch_browser(pw, work, env):
     flags = ['--disable-dev-shm-usage', '--disable-gpu-sandbox', '--disable-extensions',
              '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
              '--ignore-gpu-blocklist', '--use-gl=angle', '--use-angle=vulkan',
              '--disable-gpu-driver-bug-workarounds']
-    errors, timing = [], []
+    return pw.chromium.launch(executable_path=str(work / 'browser/chromium'), env=env, args=flags)
+
+
+def read_poses(page, ticks):
+    install_sampler(page)
+    out = []
+    for offset in range(0, len(ticks), 16):
+        out.extend(page.evaluate("""([offset,ticks])=>{
+          const seek=document.querySelector('#seek');
+          return ticks.map((tick,n)=>{
+            seek.value=tick;seek.dispatchEvent(new Event('input'));
+            return window.__lcPose(n+offset,tick);
+          });
+        }""", [offset, ticks[offset:offset+16]]))
+    return out
+
+
+def scan(options, runtime):
+    from tempfile import TemporaryDirectory
+    from playwright.sync_api import sync_playwright
+    if not runtime:
+        raise ValueError("Provide --runtime with the trusted scene and browser")
+    runtime = Path(runtime).resolve(strict=True)
+    driver = options["driver"]
+    names = ("lavapipe", "swiftshader", "vrooom") if driver == "auto" else (driver,)
+    messages = []
+    with TemporaryDirectory() as root, sync_playwright() as pw:
+        work = Path(root)
+        ticks = prepare(runtime, work, options['width'], 4, pose_only=True)
+        for name in names:
+            errors = []
+            try:
+                env = environment(runtime, work, name, 4)
+                browser = launch_browser(pw, work, env)
+                try:
+                    page, info, _ = open_scene(browser, work, name, options['width'], options['height'], errors)
+                    poses = read_poses(page, ticks)
+                    if errors:
+                        raise ValueError(errors[0])
+                    return poses, info
+                finally:
+                    browser.close()
+            except Exception as exc:
+                messages.append(f"{name}: {str(exc)[:350]}")
+    raise ValueError("Unable to read poses. " + " / ".join(messages))
+
+
+def capture(runtime, work, driver, width, height, threads, ticks,
+            directory, indices, barrier=None, progress=False):
+    from playwright.sync_api import sync_playwright
+    env = environment(runtime, work, driver, threads)
+    errors, timing, poses = [], [], []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=str(work / 'browser/chromium'),
-                                     env=env, args=flags)
+        browser = launch_browser(pw, work, env)
         try:
             page, info, bg = open_scene(browser, work, driver, width, height, errors)
             for n in (0, 92, 169):
@@ -136,6 +212,7 @@ def capture(runtime, work, driver, width, height, threads, ticks,
             if errors:
                 raise ValueError(errors[0])
             if barrier is not None:
+                install_sampler(page)
                 barrier.wait(timeout=150)
             start = CLOCK()
             for i, n in enumerate(indices):
@@ -145,6 +222,8 @@ def capture(runtime, work, driver, width, height, threads, ticks,
                     raise ValueError(errors[0])
                 with (directory / f'{n:04d}.png').open("xb") as f:
                     f.write(base64.b64decode(png, validate=True))
+                if barrier is not None:
+                    poses.append(page.evaluate("p=>window.__lcPose(...p)", [n, ticks[n]]))
                 timing.append(dict(frame=n, tick=ticks[n], render_ms=round(ms, 3),
                                    wall_ms=round(1000*(CLOCK()-t0), 3)))
                 if progress and (i+1) % 25 == 0:
@@ -154,7 +233,7 @@ def capture(runtime, work, driver, width, height, threads, ticks,
             if barrier is None:
                 # Only a successful sequential probe may supply a new backdrop.
                 (directory / 'background.png').write_bytes(bg)
-            return dict(**info, timing=timing, start=start, end=end,
+            return dict(**info, timing=timing, poses=poses, start=start, end=end,
                         bg_sha256=sha256(bg).hexdigest())
         finally:
             browser.close()

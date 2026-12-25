@@ -169,12 +169,12 @@ def scene_settings(path):
         return read_scene(data)
 
 
-def render(path, output, *, runtime=None, reference=None, keep_frames=False):
+def render(path, output, *, runtime=None, reference=None, keep_frames=False, strict_motion=False):
     settings = scene_settings(path)
     if settings:
         from lazycut_scene import render_scene
-        return render_scene(settings, output, runtime, reference, keep_frames)
-    if runtime or reference or keep_frames:
+        return render_scene(settings, output, runtime, reference, keep_frames, strict_motion)
+    if runtime or reference or keep_frames or strict_motion:
         raise ValueError("Scene options require a scene project")
     root, sources, report = project(path)
     output = Path(output).absolute()
@@ -204,6 +204,11 @@ def main():
     export.add_argument('--runtime', help='Trusted local Vulkan and browser installation')
     export.add_argument('--reference', help='Numbered reference PNGs for scene QC')
     export.add_argument('--keep-frames', action='store_true', help='Save the verified scene PNGs')
+    export.add_argument('--strict-motion', action='store_true', help='Block encoding on motion defects')
+    motion = sub.add_parser('motion', help='Analyze rig and contacts without encoding')
+    motion.add_argument('project')
+    motion.add_argument('--runtime', required=True)
+    motion.add_argument('--strict-motion', action='store_true', help='Exit 1 on motion defects')
     inspect = sub.add_parser('qc', help='Inspect existing scene PNGs without rendering')
     inspect.add_argument('project')
     inspect.add_argument('directory')
@@ -221,15 +226,30 @@ def main():
             result = inspect_sequence(args.directory, settings['frames'], settings['width'],
                                       settings['height'], reference=args.reference)
             report = dict(settings, qc=result, ok=result["ok"], candidates=[])
+        elif args.mode == 'motion':
+            settings = scene_settings(args.project)
+            if not settings:
+                raise ValueError("motion expects a scene project")
+            from lazycut_rooks import scan
+            from lazycut_motion import analyze
+            try:
+                poses, info = scan(settings, args.runtime)
+            except ImportError as exc:
+                raise ValueError("Install requirements-scene.txt for motion") from exc
+            if len(poses) != settings['frames']:
+                raise ValueError("Incomplete pose scan")
+            result = analyze(poses, settings['fps'])
+            report = dict(settings, renderer=info['renderer'], ok=result["ok"], motion=result)
         elif args.mode == 'check':
             report = scene_settings(args.project) or project(args.project)[2]
         else:
             report = render(args.project, args.output, runtime=args.runtime,
-                            reference=args.reference, keep_frames=args.keep_frames)
+                            reference=args.reference, keep_frames=args.keep_frames,
+                            strict_motion=args.strict_motion)
     except (ValueError, OSError, ZeroDivisionError, OverflowError) as exc:
         cli.error(str(exc))
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if args.mode == 'qc' and not report['ok']:
+    if (args.mode == 'qc' or (args.mode == 'motion' and args.strict_motion)) and not report['ok']:
         raise SystemExit(1)
 
 

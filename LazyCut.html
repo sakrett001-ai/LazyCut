@@ -46,6 +46,29 @@ footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{
 #result ul{max-height:170px;overflow:auto;padding:0 0 0 20px;margin:8px 0;font-size:13px;line-height:1.6}
 @media(max-width:790px){section{grid-template-columns:100%}main{padding:16px 12px}h1{width:100%;margin-bottom:7px}button{font-size:13px;padding:8px}nav{gap:5px}output{font-size:12px}aside{padding:14px}}
 @media(max-width:790px){.panel{grid-template-columns:100%}.panel>div,#render summary{padding:13px}.panel>div+div{border:0;border-top:1px solid #393c3d}.panel .row{gap:7px}.panel .row label:first-child{flex:1.36}.panel select{font-size:13px;padding:7px 4px}#render summary small{font-size:11px}}
+#bioLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#bio{background:#1d2021;margin-top:16px;border:1px solid #373e3f;border-radius:10px;padding:16px;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}
+#bio h2{margin:0 auto 0 0}#bio .bioRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bio label{display:inline-flex;align-items:center;gap:5px;color:#d7dedb}
+#bio input{width:16px;height:16px;accent-color:#cdec82;margin:0}
+#bioStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 8px}
+#bioStats div{border-top:2px solid var(--tint);padding:8px 0;color:#c4cbc7}
+#bioStats b{font-size:22px;color:var(--tint);line-height:1.3;display:block}
+#bio small{font-size:12px;display:block;overflow-wrap:anywhere}
+#bio button{font-size:13px;padding:7px 10px}
+#bioKey{font-size:12px}#bioNow{border-left:3px solid #93cde2;margin:12px 0;padding:8px 10px;background:#14191b;color:#f3f7f5;overflow-wrap:anywhere}
+#bioFocus{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+#bioFocus div{background:#272c2d;border-radius:6px;padding:8px 10px}
+#bioFocus small{margin-top:3px}
+#bioFilters{margin:12px 0 8px}
+#bioFilters button[aria-pressed=true]{color:#e2f4bc;border-color:#aac972;background:#34412a}
+#bioList{max-height:245px;overflow:auto;display:grid;gap:5px;scrollbar-color:#4a565a transparent}
+#bioList button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;text-align:left;align-items:center;width:100%;border-left:3px solid var(--tint);line-height:1.45}
+#bioList button[aria-current=true]{background:#383e3b;border-color:var(--tint)}
+#bioList span{font:12px ui-monospace,monospace;color:var(--tint)}
+#bioRelease:empty{display:none}#bioRelease button{color:#a9e1fa;border-color:#547686}
+#bioHelp{margin:9px 0 0}
+@media(max-width:600px){#bio{padding:11px;font-size:12px}#bio .bioRow{gap:5px}#bio h2{font-size:15px}#bioStats{gap:5px}#bioStats div{font-size:11px}#bioStats b{font-size:19px}#bio button{font-size:12px;padding:7px}#bio small{font-size:11px}#bioFocus div{padding:7px}#bioFocus{gap:5px}}
 </style>
 <main>
 <header>
@@ -66,6 +89,7 @@ footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{
 <div class="options">
 <label><input type="checkbox" id="keep">Сохранить кадры PNG</label>
 <label><input type="checkbox" id="compare">Сравнить с эталоном</label>
+<label><input type="checkbox" id="strictMotion">Блокировать выпуск при ошибке движения</label>
 </div>
 <p>Сохраните rooks.json в папке LazyCut. Выполните команду в терминале из этой папки. Нужна подготовленная папка runtime.</p>
 <code id="cmd"></code>
@@ -74,8 +98,8 @@ footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{
 <small role="status" id="sceneNotice">Настройки сцены сохраняются отдельно от монтажной линии.</small>
 </div>
 <div>
-<h2>Проверка картинки</h2>
-<p>После запуска откройте отчёт battle.mp4.json. Готовый ролик можно добавить в монтаж.</p>
+<h2>Картинка и биомеханика</h2>
+<p>Откройте отчёт рендера или движения в JSON. Добавьте соответствующий MP4 для покадрового просмотра.</p>
 <input id="reportFile" type="file" accept=".json,application/json" hidden>
 <input id="movieFile" type="file" accept=".mp4,video/mp4" hidden>
 <div class="actions"><button id="openReport">Открыть отчёт</button><button id="openMovie">+ Готовый MP4</button></div>
@@ -84,10 +108,27 @@ footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{
 </div>
 </details>
 <section><article>
-<div id="stage"><video id="v" playsinline preload="metadata"></video>
+<div id="stage"><video id="v" playsinline preload="metadata"></video><canvas id="bioLayer" aria-hidden="true" hidden></canvas>
 <div id="empty"><b>Новый монтаж</b><p>Добавьте видео или откройте проект JSON.<br>Медиа остаются на устройстве.</p><button id="begin" class="key">Выбрать видео</button></div></div>
 <input aria-label="Кадр в исходном фрагменте" type="range" id="seek" min="0" max="1" value="0">
 <nav><button id="prev" aria-label="Кадр назад">−1</button><button id="play">Смотреть</button><button id="next" aria-label="Кадр вперёд">+1</button><button id="split">Разрезать</button><output id="time">—</output></nav>
+<div id="bio" hidden>
+ <div class="bioRow"><h2>Биомеханика</h2>
+ <label><input id="bioMarks" type="checkbox" checked>Метки</label>
+ <label><input id="bioBones" type="checkbox">Скелет</label></div>
+ <div id="bioStats"></div><small id="bioSummary"></small>
+ <div id="bioNow"></div>
+ <div class="bioRow" id="bioKey">
+  <span style="color:#ff967b">◉ Ошибка</span><span style="color:#ffcf79">◉ Проверить</span>
+  <span style="color:#cdf081">● Опора</span><span style="color:#8cdbff">● Хват</span>
+ </div>
+ <div id="bioFocus"></div>
+ <div id="bioRelease" class="bioRow"></div>
+ <div id="bioFilters" class="bioRow"></div>
+ <div id="bioList"></div>
+ <small id="bioHelp">Нажмите на эпизод, чтобы открыть его пик. Кнопки −1 и +1 перемещают на один кадр. Метки показывают проекции 3D-точек, даже если они скрыты за щитом.</small>
+</div>
+
 </article>
 <aside><h2>Фрагмент</h2>
 <label>Название<input id="name" maxlength="100" placeholder="Название плана"></label>
@@ -105,9 +146,13 @@ const $=id=>document.getElementById(id),v=$('v'),files=new Map(),msg=t=>$('notic
 let project={version:1,width:1280,height:720,fps:30,clips:[]},index=0,playing=false,revision=0;
 const clips=()=>project.clips,cur=()=>clips()[index],source=()=>files.get(cur()?.src),frames=c=>Math.max(1,Math.round((c.end-c.start)/c.speed));
 function stop(){playing=false;v.pause();$('play').textContent='Смотреть'}
+// A seek exactly on a fractional PTS can round down to the previous image.
+// Keep the beginning at zero, then point inside the requested frame.
+function atFrame(n){return (n+(n>0 ? .25 : 0))/project.fps}
 function time(){
- if(!cur()||!source()){$('time').textContent='—';return}
- const frame=Math.max(cur().start,Math.min(cur().end-1,Math.round(v.currentTime*project.fps)));
+ if(!cur()||!source()){$('time').textContent='—';if(bioReport)bioRefresh();return}
+ const frame=Math.max(cur().start,Math.min(cur().end-1,Math.floor(v.currentTime*project.fps+1e-4)));
+ if(bioReport&&(!playing||!v.requestVideoFrameCallback))bioUpdate(frame);
  $('seek').value=frame;$('time').textContent=frame+' / '+(cur().end-1)+' к.'}
 function track(){
  const total=clips().reduce((s,c)=>s+frames(c),0);
@@ -132,7 +177,7 @@ function select(i,auto=false){
  track();
  if(!src){v.removeAttribute('src');v.load();time();return}
  $('seek').min=c.start;$('seek').max=c.end-1;
- const ready=()=>{if(rev!==revision)return;v.currentTime=c.start/project.fps;time();if(auto)run()};
+ const ready=()=>{if(rev!==revision)return;v.currentTime=atFrame(c.start);time();if(auto)run()};
  v.onloadedmetadata=null;
  if(v.src===src.url&&v.readyState)ready();
  else{v.onloadedmetadata=ready;v.src=src.url}
@@ -148,7 +193,7 @@ function tick(){
  }
  if(playing)time();requestAnimationFrame(tick)
 }
-function seek(n){if(!source())return;stop();v.currentTime=Math.min(cur().end-1,Math.max(cur().start,n))/project.fps;time()}
+function seek(n){if(!source())return;stop();v.currentTime=atFrame(Math.min(cur().end-1,Math.max(cur().start,n)));time()}
 $('play').onclick=()=>playing?stop():run();$('seek').oninput=e=>seek(+e.target.value);
 $('prev').onclick=()=>seek(+$('seek').value-1);$('next').onclick=()=>seek(+$('seek').value+1);
 $('split').onclick=()=>{
@@ -185,7 +230,7 @@ $('movieFile').onchange=$('media').onchange=async e=>{
   }
   const n=rendered?Math.max(1,Math.round(tag.duration*project.fps)):Math.ceil(tag.duration*project.fps-1e-5);
   if(clips().some(c=>c.src===f.name&&c.end>n)){URL.revokeObjectURL(url);msg('Видео короче требуемого.');continue}
-  files.set(f.name,{url,seconds:tag.duration});
+  files.set(f.name,{url,seconds:tag.duration,width:tag.videoWidth,height:tag.videoHeight});
   if(!clips().some(c=>c.src===f.name)){
    clips().push({src:f.name,start:0,end:n,title:f.name.replace(/\.[^.]+$/,''),speed:1,gain:1});index=clips().length-1;
   }
@@ -197,12 +242,14 @@ $('json').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
   const p=JSON.parse(await file.text());
+  if(p?.motion){showReport(p);$('bio').scrollIntoView({block:'nearest'});return}
   if(p?.scene!==undefined){openScene(p);return}
   if(p.version!==1||!Array.isArray(p.clips)||!p.clips.length||!Number.isInteger(p.fps)||p.fps<1||p.fps>240||
     ![p.width,p.height].every(x=>Number.isInteger(x)&&x>=2&&x<=16384&&x%2===0))throw Error();
   p.clips=p.clips.map(c=>({speed:1,gain:1,title:c.src,...c}));
   if(!p.clips.every(c=>valid(c,p.fps)&&!/[\\/]/.test(c.src)))throw Error();
   if(clips().length&&!confirm('Открыть проект вместо текущей монтажной линии?'))return;
+  if(bioReport&&(p.fps!==bioReport.fps||(bioFile&&!p.clips.some(c=>c.src===bioFile))))bioClear();
   project=p;select(0);msg('Добавьте через «+ Видео» файлы с такими же именами, как в проекте.');
  }catch{msg('Проверьте формат проекта v1 и имена файлов. Для папок используйте CLI.')}
 };
@@ -225,7 +272,8 @@ function updateScene(){
  $('sceneBadge').textContent=s.height+'p · '+names.get(s.driver)+' · '+s.jobs+' пр.';
  $('refHelp').hidden=!$('compare').checked;
  $('cmd').textContent='python lazycut.py render rooks.json battle.mp4 --runtime runtime'+
-  ($('compare').checked?' --reference reference':'')+($('keep').checked?' --keep-frames':'');
+  ($('compare').checked?' --reference reference':'')+($('keep').checked?' --keep-frames':'')+
+  ($('strictMotion').checked?' --strict-motion':'');
 }
 function openScene(p){
  $('render').open=true;
@@ -237,11 +285,11 @@ function openScene(p){
   sceneMsg('Ожидаются настройки битвы ладей 0.14. Текущие настройки сохранены.');return;
  }
  $('size').value=p.width;$('jobs').value=p.jobs;$('driver').value=p.driver;
- $('compare').checked=$('keep').checked=false;
+ $('compare').checked=$('keep').checked=$('strictMotion').checked=false;
  updateScene();sceneMsg('Настройки загружены. Флаги команды сброшены. Монтажная линия сохранена.');
 }
-for(const id of ['size','jobs','driver','compare','keep'])$(id).onchange=()=>{
- updateScene();sceneMsg(['keep','compare'].includes(id)?'Флаги команды действуют только при запуске в терминале.':'Сохраните обновлённые настройки rooks.json перед запуском.');
+for(const id of ['size','jobs','driver','compare','keep','strictMotion'])$(id).onchange=()=>{
+ updateScene();sceneMsg(['keep','compare','strictMotion'].includes(id)?'Флаги команды действуют только при запуске в терминале.':'Сохраните обновлённые настройки rooks.json перед запуском.');
 };
 $('sceneSave').onclick=()=>{downloadJSON(sceneConfig(),'rooks.json');sceneMsg('Для команды выше используйте имя rooks.json. Выходной файл battle.mp4 должен быть новым.')};
 $('copyCmd').onclick=async()=>{
@@ -261,7 +309,206 @@ function issueText(e){
  const percent=Number.isFinite(e?.changed_gt8_pct)?' · '+e.changed_gt8_pct.toLocaleString('ru',{maximumFractionDigits:3})+'% пикселей':'';
  return (e?.source==='reference'?'Эталон ':'')+n+(issues.get(e?.code)||e?.message||e?.code||'Ошибка проверки')+percent;
 }
+// Motion diagnostics refer to zero-based frames of the original clip, not cut offsets.
+let bioReport=null,bioFile=null,bioFilter='all',bioLast=-1;
+const bioTitles=new Map(Object.entries({shield:'Щит',grip:'Отрыв кисти',slip:'Скольжение',contact:'Опора',wrist:'Запястье',knee:'Колено',elbow:'Локоть',ankle:'Голеностоп'}));
+const bioColors={error:'#ff967b',warning:'#ffcf79',pass:'#cdf081',release:'#8cdbff'};
+const bioSide=s=>s==='left'?'слева':s==='right'?'справа':'';
+const bioPlayer=a=>a==='w'?'Белая':'Чёрная';
+const bioNum=(n,places=2)=>Number.isFinite(n)?n.toLocaleString('ru',{maximumFractionDigits:places}):'—';
+const bioTint=e=>e.level==='error'?bioColors.error:bioColors.warning;
+function bioEl(parent,type,text){
+ const el=document.createElement(type);el.textContent=text;parent.append(el);return el;
+}
+function bioName(e){
+ const zones={head:'голова',leg:'нога',torso:'корпус'};
+ if(e.code==='shield'){
+  const region=(Array.isArray(e.zones)?e.zones:[]).map(z=>Object.hasOwn(zones,z)?zones[z]:'').filter(Boolean).join(', ');
+  return (e.side==='w'?'Белый':'Чёрный')+' щит → '+(e.actor==='w'?'белая':'чёрная')+' ладья'+(region?' · '+region:'');
+ }
+ return [bioPlayer(e.actor),bioTitles.get(e.code)||'Контакт',bioSide(e.side)].filter(Boolean).join(' · ');
+}
+function bioValue(e){
+ return bioNum(e.value)+(e.unit==='vertices'?' вершин':e.unit==='mm'?' мм':e.unit==='deg'?'°':'');
+}
+function bioGroup(e){return e.code==='shield'?'shield':e.code==='grip'?'grip':['slip','contact'].includes(e.code)?'feet':'angles'}
+function bioRows(){
+ const all=bioReport.motion.events;
+ const tabs=$('bioFilters'),list=$('bioList');tabs.replaceChildren();list.replaceChildren();
+ for(const [id,name] of [['all','Все'],['feet','Опора'],['grip','Хват'],['shield','Щиты'],['angles','Суставы']]){
+  const count=id==='all'?all.length:all.filter(e=>bioGroup(e)===id).length;
+  if(!count&&id!=='all')continue;
+  const b=bioEl(tabs,'button',name+' · '+count);
+  b.setAttribute('aria-pressed',String(id===bioFilter));
+  b.onclick=()=>{bioFilter=id;bioRows()};
+ }
+ for(const e of all){
+  if(bioFilter!=='all'&&bioFilter!==bioGroup(e))continue;
+  const row=bioEl(list,'button',''),main=bioEl(row,'div',bioName(e));
+  row.style.setProperty('--tint',bioTint(e));row.dataset.peak=e.peak;
+  row.dataset.first=e.first;row.dataset.last=e.last;
+  bioEl(main,'small',(e.level==='error'?'Ошибка':'Проверить')+' · № '+e.first+(e.last===e.first?'':'–'+e.last)+' · '+bioValue(e));
+  bioEl(row,'span','▶ '+e.peak);
+  row.onclick=()=>bioJump(e.peak);
+ }
+ if(!all.length)bioEl(list,'small','Проблемных эпизодов не обнаружено.');
+ list.scrollTop=0;bioRefresh();
+}
+function bioClear(){
+ bioReport=null;bioFile=null;bioLast=-1;
+ $('bio').hidden=true;$('bioLayer').hidden=true;
+}
+function bioLoad(report){
+ const m=report.motion,valid=n=>Number.isInteger(n)&&n>=0&&n<report.frames;
+ if(report.scene!=='rooks-0.14'||report.frames!==277||!m.limits||!m.summary||!Array.isArray(m.poses)||
+    m.poses.length!==report.frames||m.poses.some((p,i)=>p?.frame!==i||!p.w||!p.b)||!Array.isArray(m.events)||
+    report.fps!==30||m.events.some(e=>!valid(e?.peak)||!valid(e.first)||!valid(e.last)||e.first>e.peak||e.last<e.peak)||
+    !Array.isArray(m.releases)||m.releases.some(e=>!valid(e?.frame)))throw Error('Invalid motion report');
+ bioReport=report;bioFile=null;bioFilter='all';$('bio').hidden=false;
+ const s=m.summary,stats=$('bioStats');stats.replaceChildren();
+ for(const [label,n] of [['Стопы',(s.slips||0)+(s.contact_errors||0)],['Хват',s.grip_errors],['Щиты',s.shield_events],['Суставы',s.angle_events]]){
+  const cell=bioEl(stats,'div',label);
+  cell.style.setProperty('--tint',!n?bioColors.pass:label==='Суставы'?bioColors.warning:bioColors.error);
+  bioEl(cell,'b',bioNum(n));
+ }
+ $('bioSummary').textContent='Эпизоды за '+report.frames+' кадров. Скольжение — '+bioNum(s.slips)+', отрыв или провал стопы — '+bioNum(s.contact_errors||0)+'. Сравнений опоры — '+bioNum(s.comparisons)+', максимальное смещение — '+bioNum(s.max_drift_mm,3)+' мм. Проверок хвата молота — '+bioNum(s.hammer_checks)+', щита — '+bioNum(s.guard_checks)+'. Пересечения со щитом в '+bioNum(s.shield_frames)+' кадрах.';
+ const rel=$('bioRelease');rel.replaceChildren();
+ for(const e of m.releases){
+  const b=bioEl(rel,'button','▶︎ '+e.frame+' · '+bioPlayer(e.actor)+' ладья отпускает молот');
+  b.onclick=()=>bioJump(e.frame);
+ }
+ bioRows();
+}
+function bioCompatible(file){
+ const media=files.get(file);
+ return media&&project.fps===bioReport.fps&&Math.round(media.seconds*project.fps)===bioReport.frames&&
+  (!media.width||media.width===bioReport.width&&media.height===bioReport.height);
+}
+function bioJump(n){
+ if(!bioReport)return;
+ if(!bioFile&&bioCompatible(cur()?.src))bioFile=cur().src;
+ const i=clips().findIndex(c=>c.src===bioFile&&c.start<=n&&n<c.end);
+ if(i<0){$('bioNow').textContent=bioFile?'Кадр № '+n+' вырезан из монтажа.':'Добавьте исходный MP4 из отчёта в монтаж.';return}
+ const clip=clips()[i];
+ if(cur()?.src===clip.src){if(index!==i)select(i);seek(n)}
+ else{
+  select(i);
+  if(v.readyState)seek(n);
+  else v.addEventListener('loadedmetadata',()=>{if(cur()===clip)seek(n)},{once:true});
+ }
+ $('stage').scrollIntoView({block:'center'});
+}
+function bioRefresh(){
+ bioLast=-1;bioUpdate(+$('seek').value);
+}
+function bioUpdate(n){
+ const canvas=$('bioLayer');
+ if(!bioReport)return;
+ if(!bioFile&&bioCompatible(cur()?.src))bioFile=cur().src;
+ if(!source()||!bioFile||cur().src!==bioFile||!bioCompatible(bioFile)){
+  bioLast=-1;canvas.hidden=true;$('bioFocus').replaceChildren();
+  $('bioNow').textContent=bioFile?'Выберите эпизод, чтобы вернуться к исходному ролику.':'Нужен исходный MP4 из отчёта, '+bioReport.frames+' кадров при 30 кадр/с.';
+  return;
+ }
+ const m=bioReport.motion,p=m.poses[n];
+ if(!p){canvas.hidden=true;return}
+ const marks=$('bioMarks').checked,bones=$('bioBones').checked;
+ canvas.hidden=!(marks||bones);
+ if(n===bioLast)return;
+ bioLast=n;
+ const active=m.events.filter(e=>e.first<=n&&n<=e.last);
+ const released=m.releases.find(e=>e.frame===n);
+ const now=$('bioNow');
+ now.style.borderColor=active.some(e=>e.level==='error')?bioColors.error:active.length?bioColors.warning:bioColors.release;
+ now.textContent='№ '+n+' · '+(released?bioPlayer(released.actor)+' ладья отпускает молот по сценарию. ':'')+
+  (active.length?active.map(e=>{
+   const value=p[e.actor]?.angles?.[e.side]?.[e.code];
+   return bioName(e)+(Number.isFinite(value)?' '+bioNum(value,1)+'°':'');
+  }).join(' / '):released?'':'Нет замечаний на этом кадре');
+ for(const row of $('bioList').children)row.setAttribute('aria-current',String(+row.dataset.first<=n&&n<=+row.dataset.last));
+ const focus=$('bioFocus');focus.replaceChildren();
+ const w=Math.max(320,$('stage').clientWidth)*2,h=Math.round(w*9/16);
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ const ctx=canvas.getContext('2d'),good=q=>Array.isArray(q)&&q.slice(0,2).every(Number.isFinite)&&q.length>=2;
+ ctx.clearRect(0,0,w,h);
+ function line(a,b,color,weight=3){
+  if(!good(a)||!good(b))return;
+  ctx.beginPath();ctx.moveTo(a[0]*w,a[1]*h);ctx.lineTo(b[0]*w,b[1]*h);
+  ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.lineCap='round';ctx.stroke();
+ }
+ function dot(xy,color,big=false){
+  if(!good(xy))return;
+  const x=xy[0]*w,y=xy[1]*h;
+  ctx.beginPath();ctx.arc(x,y,big?Math.max(16,.022*w):6,0,Math.PI*2);
+  ctx.strokeStyle='#0f191feb';ctx.lineWidth=big?11:4;ctx.stroke();
+  if(big){ctx.lineWidth=6;ctx.strokeStyle=color;ctx.stroke()}
+  else{ctx.fillStyle=color;ctx.fill()}
+ }
+ for(const side of ['w','b']){
+  const a=p[side],g=a?.grip;if(!g||!Array.isArray(a.feet))continue;
+  const cell=bioEl(focus,'div',bioPlayer(side)+' ладья'),foot=a.feet.map(f=>!!f?.plant);
+  const support=foot[0]&&foot[1]?'обе стопы':foot[0]?'левая':foot[1]?'правая':'нет опоры';
+  bioEl(cell,'small','Опора · '+support);
+  function describe(hand){
+   if(!hand)return 'нет данных';
+   if(hand.expected!==hand.attached)return hand.expected?'потеря хвата':'задержка выпуска';
+   if(!hand.expected)return 'отпущен';
+   const near=hand.digits?.filter(d=>d<=m.limits.finger_mm).length;
+   return bioNum(hand.gap)+' мм · '+bioNum(near)+'/5 пальцев';
+  }
+  bioEl(cell,'small','Молот · '+describe(g));
+  bioEl(cell,'small','Щит · '+describe(g.guard));
+  if(marks){
+   for(const f of a.feet)if(f?.plant){
+    const pads=['heel','toe'].filter(k=>f.load>0&&Math.abs(f[k]?.[1])<=m.limits.floor_mm);
+    if(pads.length===2){
+     line(f.heelXY,f.toeXY,'#111c22',8);line(f.heelXY,f.toeXY,bioColors.pass,4);
+    }
+    for(const pad of pads)dot(f[pad+'XY'],bioColors.pass);
+   }
+   for(const hand of [g,g.guard])if(hand?.expected)dot(hand.xy,bioColors.release);
+  }
+  const s=a.skeleton;
+  if(s&&bones){
+   const color=side==='w'?'#fff6c3':'#95e8fc';
+   for(const d of ['left','right']){
+    const arm=[s.head,s[d+'Arm'],s[d+'Fore'],s[d==='left'?'guard':'weapon']];
+    const leg=[s[d+'Arm'],s[d+'Leg'],s[d+'Shin'],s[d+'Foot']];
+    for(const chain of [arm,leg])chain.forEach((q,i)=>{if(i)line(chain[i-1],q,color);dot(q,color)});
+   }
+   line(s.leftLeg,s.rightLeg,color);line(s.leftArm,s.rightArm,color);
+  }
+ }
+ if(marks){
+  for(const e of active){
+   const a=p[e.actor],s=a?.skeleton;
+   const joint={elbow:'Fore',knee:'Shin',ankle:'Foot'}[e.code];
+   const xy=n===e.peak&&good(e.xy)?e.xy:e.code==='shield'?a?.plates?.[e.side]?.xy:joint?s?.[e.side+joint]:
+     ['grip','wrist'].includes(e.code)?(e.side==='left'?a?.grip?.guard:a?.grip)?.xy:
+     a?.feet?.[e.side==='left'?0:1]?.toeXY;
+   dot(xy,bioTint(e),true);
+  }
+  if(released)dot(p[released.actor]?.grip?.xy,bioColors.release,true);
+ }
+}
+$('bioMarks').onchange=$('bioBones').onchange=bioRefresh;
+v.addEventListener('seeked',()=>{if(bioReport&&!playing)time()});
+if(v.requestVideoFrameCallback){
+ const presented=(_,meta)=>{
+  if(playing&&bioReport)bioUpdate(Math.round(meta.mediaTime*project.fps));
+  v.requestVideoFrameCallback(presented);
+ };
+ v.requestVideoFrameCallback(presented);
+}
+window.addEventListener('resize',()=>{if(bioReport)bioRefresh()});
 function showReport(r){
+ if(r?.motion){
+  bioLoad(r);
+  if(!r.qc||!Array.isArray(r.candidates)||typeof r.ok!=='boolean'){
+   $('result').textContent=(r.motion.ok===false?'В движении есть ошибки. ':'Загружен отчёт движения. ')+'Откройте эпизоды под плеером.';
+   return;
+  }
+ }
  const q=r?.qc;
  if(typeof r?.ok!=='boolean'||!Array.isArray(r.candidates)||
     (r.ok&&(!q||!Array.isArray(q.errors)||!Array.isArray(q.warnings)||typeof q.ok!=='boolean')))throw Error();
@@ -269,8 +516,10 @@ function showReport(r){
  function put(parent,tag,text){const child=document.createElement(tag);child.textContent=text;parent.append(child);return child}
  const errors=Array.isArray(q?.errors)?q.errors:[],warnings=Array.isArray(q?.warnings)?q.warnings:[];
  const pass=r.ok&&q.ok&&!errors.length;
- const title=put(el,'b',pass?(warnings.length?'Есть предупреждения':'Проверка пройдена'):'Экспорт не прошёл проверку');
- if(!pass||warnings.length)title.className='issue';
+ const motionFailure=r.motion?.ok===false;
+ const title=put(el,'b',pass&&motionFailure?'Картинка прошла проверку. В движении есть ошибки':
+  pass?(warnings.length?'Есть предупреждения':'Проверка пройдена'):'Экспорт не прошёл проверку');
+ if(!pass||warnings.length||motionFailure)title.className='issue';
  if(r.reason||r.error)put(el,'p',r.reason||r.error);
  for(const attempt of (Array.isArray(r.attempts)?r.attempts:[]).slice(0,3)){
   if(!attempt.ok)put(el,'p',(names.get(attempt.driver)||'Драйвер')+' · '+(attempt.reason||'Попытка не удалась')).className='issue';
@@ -300,8 +549,11 @@ function showReport(r){
 $('openReport').onclick=()=>$('reportFile').click();
 $('reportFile').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
- try{showReport(JSON.parse(await file.text()))}
- catch{$('result').textContent='Не удалось открыть отчёт. Выберите файл battle.mp4.json, созданный движком LazyCut.'}
+ try{
+  const r=JSON.parse(await file.text());showReport(r);
+  if(r?.motion)$('bio').scrollIntoView({block:'nearest'});
+ }
+ catch{$('result').textContent='Не удалось открыть отчёт. Выберите JSON с результатами рендера или проверки движения.'}
 };
 updateScene();
 select(0);tick();

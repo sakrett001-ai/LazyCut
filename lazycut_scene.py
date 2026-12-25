@@ -116,17 +116,19 @@ def capture_all(options, runtime, work, threads, ticks, candidate, directory):
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         workers = list(pool.map(process, partition(len(ticks), jobs)))
-    timing = []
+    timing, poses = [], []
     for worker, indices in zip(workers, partition(len(ticks), jobs)):
         if worker["renderer"] != candidate["renderer"] or worker["bg_sha256"] != candidate["bg_sha256"]:
             raise ValueError("Renderer or background changed after calibration")
         if [(r["frame"], r["tick"]) for r in worker["timing"]] != [(n, ticks[n]) for n in indices]:
             raise ValueError('Incomplete or reordered worker sequence')
         timing.extend(worker["timing"])
+        poses.extend(worker["poses"])
     start, end = min(w["start"] for w in workers), max(w["end"] for w in workers)
     return dict(render_s=round(end-start, 4), workers=[len(w["timing"]) for w in workers],
                 launch_delta_ms=round(1000*(max(w["start"] for w in workers)-start), 2),
-                timing=sorted(timing, key=lambda x: x["frame"]))
+                timing=sorted(timing, key=lambda x: x["frame"]),
+                poses=sorted(poses, key=lambda x: x["frame"]))
 
 
 def execute(cmd, work):
@@ -176,7 +178,7 @@ def thread_count(jobs):
     return max(1, min(8, cpus) // jobs)
 
 
-def render_scene(options, output, runtime, reference=None, keep_frames=False):
+def render_scene(options, output, runtime, reference=None, keep_frames=False, strict_motion=False):
     try:
         from lazycut_qc import inspect_sequence
         import playwright.sync_api
@@ -236,6 +238,13 @@ def render_scene(options, output, runtime, reference=None, keep_frames=False):
                     print(attempt["reason"], file=sys.stderr, flush=True)
             else:
                 raise ValueError("All render attempts failed")
+            # Animation defects are common to every driver. Check once, outside
+            # the image retry loop, with all worker boundaries joined in time.
+            from lazycut_motion import analyze
+            motion = analyze(report.pop("poses"), options["fps"], ticks)
+            report.update(motion=motion, motion_ok=motion["ok"], motion_summary=motion["summary"])
+            if strict_motion and not motion["ok"]:
+                raise ValueError("Motion QC failed")
             t = time.perf_counter()
             video, metrics = encode(directory, options, work)
             report.update(encode_verify_s=round(time.perf_counter()-t, 4), video=metrics)
@@ -259,4 +268,4 @@ def render_scene(options, output, runtime, reference=None, keep_frames=False):
             if not report_path.exists() and not report_path.is_symlink():
                 publish_report(report, report_path, work)
             raise ValueError(f"{report['reason']} (see {report_path})") from exc
-    return {k: v for k, v in report.items() if k not in ('timing', 'attempts', 'video', 'candidates')}
+    return {k: v for k, v in report.items() if k not in ('timing', 'attempts', 'video', 'candidates', 'motion')}
