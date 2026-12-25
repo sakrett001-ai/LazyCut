@@ -21,7 +21,31 @@ aside input,select{display:block;width:100%;min-width:0;padding:8px;margin:6px 0
 #strip button[aria-current=true]{background:#374227;border-color:#cdec82;color:#e0f6ad}#strip small{margin-top:6px;display:block;font:12px monospace}
 footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{margin-right:auto}#notice{margin:12px 0;font-size:14px}
 #delete{color:#ffaf98}#source{display:block;overflow-wrap:anywhere;margin-top:14px}
+#render{background:#1e2022;border:1px solid #343738;border-radius:9px;margin:0 0 20px}
+#render summary{cursor:pointer;display:flex;align-items:center;gap:12px;padding:14px 17px;font-weight:650;list-style:none}
+#render summary::-webkit-details-marker{display:none}
+#render summary:focus-visible{outline:2px solid #a1c8ff;border-radius:9px}
+#render summary::after{content:'';width:7px;height:7px;border:solid #cdf081;border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 2px 3px 0}
+#render[open] summary::after{transform:rotate(225deg);margin:3px 2px 0 0}
+#render summary small{margin-left:auto;font-weight:450;text-align:right}
+#render b{color:#cdf081}#render .issue{color:#ffba9d}
+.panel{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);border-top:1px solid #393c3d}
+.panel>div{min-width:0;padding:18px}
+.panel>div+div{border-left:1px solid #393c3d}
+.panel p{font-size:13px;color:#b8bdb9;line-height:1.5;margin:10px 0}
+.panel h2{margin-bottom:10px}.panel label{display:block}
+.panel .options,.panel .actions{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
+.panel .options label{display:flex;align-items:center;gap:6px;cursor:pointer}
+.panel input[type=checkbox]{margin:0;width:16px;height:16px;accent-color:#cdf081}
+.panel .actions{gap:8px;margin:12px 0}.panel .actions button{font-size:13px;padding:8px 10px}
+#cmd{display:block;color:#deefb7;padding:11px;border-radius:6px;font:13px/1.5 ui-monospace,monospace;background:#131515;overflow-wrap:anywhere;user-select:all}
+#render [role=status]{display:block;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+#result{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#result>div{display:flex;gap:10px;justify-content:space-between;padding:8px 0;border-top:1px solid #393c3d;font-size:13px}
+#result>div span:last-child{text-align:right;color:#b8bdb9}
+#result ul{max-height:170px;overflow:auto;padding:0 0 0 20px;margin:8px 0;font-size:13px;line-height:1.6}
 @media(max-width:790px){section{grid-template-columns:100%}main{padding:16px 12px}h1{width:100%;margin-bottom:7px}button{font-size:13px;padding:8px}nav{gap:5px}output{font-size:12px}aside{padding:14px}}
+@media(max-width:790px){.panel{grid-template-columns:100%}.panel>div,#render summary{padding:13px}.panel>div+div{border:0;border-top:1px solid #393c3d}.panel .row{gap:7px}.panel .row label:first-child{flex:1.36}.panel select{font-size:13px;padding:7px 4px}#render summary small{font-size:11px}}
 </style>
 <main>
 <header>
@@ -29,6 +53,36 @@ footer{margin-top:24px;border-top:1px solid #383b3c;padding:16px 0 8px}footer b{
 <input id="media" type="file" accept="video/*" multiple hidden><input id="json" type="file" accept="application/json,.json" hidden>
 <button id="add">+ Видео</button><button id="load">Открыть проект</button><button id="save" class="key">Сохранить JSON</button>
 </header>
+<details id="render">
+<summary>Рендер 3D <small id="sceneBadge"></small></summary>
+<div class="panel">
+<div>
+<h2>Битва ладей <small>· 30 кадр/с</small></h2>
+<div class="row">
+<label>Драйвер<select id="driver"><option value="auto">Автовыбор</option><option value="lavapipe">Lavapipe</option><option value="vrooom">VROOOM</option><option value="swiftshader">SwiftShader</option></select></label>
+<label>Размер<select id="size"><option value="1920">1080p</option><option value="1280">720p</option></select></label>
+<label>Процессы<select id="jobs"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+</div>
+<div class="options">
+<label><input type="checkbox" id="keep">Сохранить кадры PNG</label>
+<label><input type="checkbox" id="compare">Сравнить с эталоном</label>
+</div>
+<p>Сохраните rooks.json в папке LazyCut. Выполните команду в терминале из этой папки. Нужна подготовленная папка runtime.</p>
+<code id="cmd"></code>
+<p id="refHelp" hidden>В папке reference нужны эталонные PNG того же размера, начиная с 0000.png.</p>
+<div class="actions"><button id="sceneSave" class="key">Сохранить rooks.json</button><button id="copyCmd">Копировать команду</button></div>
+<small role="status" id="sceneNotice">Настройки сцены сохраняются отдельно от монтажной линии.</small>
+</div>
+<div>
+<h2>Проверка картинки</h2>
+<p>После запуска откройте отчёт battle.mp4.json. Готовый ролик можно добавить в монтаж.</p>
+<input id="reportFile" type="file" accept=".json,application/json" hidden>
+<input id="movieFile" type="file" accept=".mp4,video/mp4" hidden>
+<div class="actions"><button id="openReport">Открыть отчёт</button><button id="openMovie">+ Готовый MP4</button></div>
+<div id="result" role="status"></div>
+</div>
+</div>
+</details>
 <section><article>
 <div id="stage"><video id="v" playsinline preload="metadata"></video>
 <div id="empty"><b>Новый монтаж</b><p>Добавьте видео или откройте проект JSON.<br>Медиа остаются на устройстве.</p><button id="begin" class="key">Выбрать видео</button></div></div>
@@ -117,19 +171,25 @@ for(const k of ['start','end','speed','name','gain'])$(k).onchange=e=>{
  select(index)
 };
 $('begin').onclick=$('add').onclick=()=>$('media').click();$('load').onclick=()=>$('json').click();
-$('media').onchange=async e=>{
+$('openMovie').onclick=()=>$('movieFile').click();
+$('movieFile').onchange=$('media').onchange=async e=>{
+ const rendered=e.target===$('movieFile');
  stop();const list=Array.from(e.target.files);e.target.value='';
  for(const f of list){
   if(files.has(f.name)){msg('Это имя уже используется. Выберите файл с другим именем.');continue}
   const tag=document.createElement('video'),url=URL.createObjectURL(f);
   const ok=await new Promise(res=>{tag.onloadedmetadata=()=>res(true);tag.onerror=()=>res(false);tag.preload='metadata';tag.src=url});
   if(!ok||!Number.isFinite(tag.duration)||!tag.videoWidth){URL.revokeObjectURL(url);msg('Видео не поддерживается браузером.');continue}
-  const n=Math.ceil(tag.duration*project.fps-1e-5);
+  if(rendered&&!clips().length&&[1280,1920].includes(tag.videoWidth)&&tag.videoHeight===tag.videoWidth*9/16){
+   project={version:1,width:tag.videoWidth,height:tag.videoHeight,fps:30,clips:[]};
+  }
+  const n=rendered?Math.max(1,Math.round(tag.duration*project.fps)):Math.ceil(tag.duration*project.fps-1e-5);
   if(clips().some(c=>c.src===f.name&&c.end>n)){URL.revokeObjectURL(url);msg('Видео короче требуемого.');continue}
   files.set(f.name,{url,seconds:tag.duration});
   if(!clips().some(c=>c.src===f.name)){
    clips().push({src:f.name,start:0,end:n,title:f.name.replace(/\.[^.]+$/,''),speed:1,gain:1});index=clips().length-1;
   }
+  if(rendered)msg('Видео «'+f.name+'» добавлено в монтаж.');
  }
  select(index)
 };
@@ -137,6 +197,7 @@ $('json').onchange=async e=>{
  const file=e.target.files[0];e.target.value='';if(!file)return;
  try{
   const p=JSON.parse(await file.text());
+  if(p?.scene!==undefined){openScene(p);return}
   if(p.version!==1||!Array.isArray(p.clips)||!p.clips.length||!Number.isInteger(p.fps)||p.fps<1||p.fps>240||
     ![p.width,p.height].every(x=>Number.isInteger(x)&&x>=2&&x<=16384&&x%2===0))throw Error();
   p.clips=p.clips.map(c=>({speed:1,gain:1,title:c.src,...c}));
@@ -145,10 +206,103 @@ $('json').onchange=async e=>{
   project=p;select(0);msg('Добавьте через «+ Видео» файлы с такими же именами, как в проекте.');
  }catch{msg('Проверьте формат проекта v1 и имена файлов. Для папок используйте CLI.')}
 };
+function downloadJSON(data,filename){
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
+ a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
 $('save').onclick=()=>{
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(project,null,2)],{type:'application/json'}));
- a.download='project.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+ downloadJSON(project,'project.json');
  msg('Сохраните project.json рядом с исходниками. Сборка MP4 — python lazycut.py render project.json result.mp4');
 };
+const names=new Map([['auto','Автовыбор'],['lavapipe','Lavapipe'],['vrooom','VROOOM'],['swiftshader','SwiftShader']]);
+const sceneMsg=t=>$('sceneNotice').textContent=t;
+function sceneConfig(){
+ const width=+$('size').value;
+ return {version:1,scene:'rooks-0.14',width,height:width*9/16,fps:30,driver:$('driver').value,jobs:+$('jobs').value};
+}
+function updateScene(){
+ const s=sceneConfig();
+ $('sceneBadge').textContent=s.height+'p · '+names.get(s.driver)+' · '+s.jobs+' пр.';
+ $('refHelp').hidden=!$('compare').checked;
+ $('cmd').textContent='python lazycut.py render rooks.json battle.mp4 --runtime runtime'+
+  ($('compare').checked?' --reference reference':'')+($('keep').checked?' --keep-frames':'');
+}
+function openScene(p){
+ $('render').open=true;
+ $('render').scrollIntoView({block:'nearest'});
+ if(!Object.keys(p).every(k=>['scene','version','width','height','jobs','fps','driver'].includes(k))){sceneMsg('В этом файле есть посторонние поля. Выберите проект сцены.');return}
+ p={jobs:2,driver:'auto',...p};
+ if(p.version!==1||p.scene!=='rooks-0.14'||p.fps!==30||![1280,1920].includes(p.width)||
+    p.height!==p.width*9/16||!names.has(p.driver)||![1,2,3,4].includes(p.jobs)){
+  sceneMsg('Ожидаются настройки битвы ладей 0.14. Текущие настройки сохранены.');return;
+ }
+ $('size').value=p.width;$('jobs').value=p.jobs;$('driver').value=p.driver;
+ $('compare').checked=$('keep').checked=false;
+ updateScene();sceneMsg('Настройки загружены. Флаги команды сброшены. Монтажная линия сохранена.');
+}
+for(const id of ['size','jobs','driver','compare','keep'])$(id).onchange=()=>{
+ updateScene();sceneMsg(['keep','compare'].includes(id)?'Флаги команды действуют только при запуске в терминале.':'Сохраните обновлённые настройки rooks.json перед запуском.');
+};
+$('sceneSave').onclick=()=>{downloadJSON(sceneConfig(),'rooks.json');sceneMsg('Для команды выше используйте имя rooks.json. Выходной файл battle.mp4 должен быть новым.')};
+$('copyCmd').onclick=async()=>{
+ try{await navigator.clipboard.writeText($('cmd').textContent);sceneMsg('Команда скопирована.')}
+ catch{const r=document.createRange();r.selectNodeContents($('cmd'));const sel=window.getSelection();sel.removeAllRanges();sel.addRange(r);sceneMsg('Скопируйте выделенную команду вручную.')}
+};
+const issues=new Map(Object.entries({
+ missing:'Кадр отсутствует',extra:'Лишний кадр',directory:'Проблема с папкой',
+ corrupt:'Не удалось прочесть файл',resolution:'Размер не совпадает',transparency:'Прозрачность',
+ blank:'Однотонный кадр',black:'Чёрный кадр',repeat:'Повтор',flash:'Вспышка',
+ mismatch:'Расхождение с эталоном',stripe:'Полоса',block:'Локальное искажение',
+ substituted:'Подмена кадра',drift:'Малое отклонение'
+}));
+function issueText(e){
+ if(typeof e==='string')return e;
+ const n=Number.isInteger(e?.frame)?'№ '+e.frame+' · ':'';
+ const percent=Number.isFinite(e?.changed_gt8_pct)?' · '+e.changed_gt8_pct.toLocaleString('ru',{maximumFractionDigits:3})+'% пикселей':'';
+ return (e?.source==='reference'?'Эталон ':'')+n+(issues.get(e?.code)||e?.message||e?.code||'Ошибка проверки')+percent;
+}
+function showReport(r){
+ const q=r?.qc;
+ if(typeof r?.ok!=='boolean'||!Array.isArray(r.candidates)||
+    (r.ok&&(!q||!Array.isArray(q.errors)||!Array.isArray(q.warnings)||typeof q.ok!=='boolean')))throw Error();
+ const el=$('result');el.replaceChildren();
+ function put(parent,tag,text){const child=document.createElement(tag);child.textContent=text;parent.append(child);return child}
+ const errors=Array.isArray(q?.errors)?q.errors:[],warnings=Array.isArray(q?.warnings)?q.warnings:[];
+ const pass=r.ok&&q.ok&&!errors.length;
+ const title=put(el,'b',pass?(warnings.length?'Есть предупреждения':'Проверка пройдена'):'Экспорт не прошёл проверку');
+ if(!pass||warnings.length)title.className='issue';
+ if(r.reason||r.error)put(el,'p',r.reason||r.error);
+ for(const attempt of (Array.isArray(r.attempts)?r.attempts:[]).slice(0,3)){
+  if(!attempt.ok)put(el,'p',(names.get(attempt.driver)||'Драйвер')+' · '+(attempt.reason||'Попытка не удалась')).className='issue';
+ }
+ const seconds=t=>t.toLocaleString('ru',{maximumFractionDigits:2})+' с';
+ put(el,'p',[names.get(r.driver),r.jobs&&r.jobs+' пр.',r.height&&r.height+'p',r.frames&&r.frames+' кадр.',
+  Number.isFinite(r.render_s)&&'рендер '+seconds(r.render_s),Number.isFinite(r.elapsed_s)&&'всего '+seconds(r.elapsed_s)].filter(Boolean).join(' · '));
+ if(r.candidates.length)put(el,'p','Пробные кадры');
+ for(const c of r.candidates.slice(0,8)){
+  const row=put(el,'div','');
+  put(row,c.driver===r.driver?'b':'span',names.get(c.driver)||c.driver);
+  put(row,'span',c.ok&&Number.isFinite(c.ms_per_frame)?Math.round(c.ms_per_frame)+' мс/кадр':c.reason||(c.ok?'Готово':'Недоступен'));
+ }
+ if(q){
+  const stats=q.summary||q;
+  if(stats.compared>0&&Number.isInteger(stats.rgb_identical))put(el,'p','Совпадение RGB с эталоном · '+stats.rgb_identical+' из '+stats.compared+' кадров');
+  else if(stats.checked)put(el,'p','Проверено без эталона · '+stats.checked+' кадров');
+  if(r.video&&Number.isFinite(r.video.min_ssim))put(el,'p','После сжатия · '+r.video.decoded+' кадров · минимальный SSIM '+r.video.min_ssim.toLocaleString('ru',{maximumFractionDigits:5}));
+  for(const [type,items] of [['Ошибки',errors],['Предупреждения',warnings]]){
+   if(!items.length)continue;
+   put(el,'p',type+' · '+items.length).className='issue';
+   const ul=put(el,'ul','');for(const e of items.slice(0,300))put(ul,'li',issueText(e));
+   if(items.length>300)put(el,'small','Показаны первые 300 записей.');
+  }
+ }
+}
+$('openReport').onclick=()=>$('reportFile').click();
+$('reportFile').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{showReport(JSON.parse(await file.text()))}
+ catch{$('result').textContent='Не удалось открыть отчёт. Выберите файл battle.mp4.json, созданный движком LazyCut.'}
+};
+updateScene();
 select(0);tick();
 </script></html>

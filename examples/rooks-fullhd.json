@@ -1,0 +1,5 @@
+{
+  "version": 1, "scene": "rooks-0.14",
+  "width": 1920, "height": 1080, "fps": 30,
+  "driver": "auto", "jobs": 2
+}

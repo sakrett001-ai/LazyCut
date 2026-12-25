@@ -162,7 +162,20 @@ def command(root, sources, report, target):
                    '-ac', '2', '-b:a', '160k', '-movflags', '+faststart', str(target)]
 
 
-def render(path, output):
+def scene_settings(path):
+    data = json.loads(Path(path).read_text(encoding='utf-8-sig'))
+    if isinstance(data, dict) and "scene" in data:
+        from lazycut_scene import read_scene
+        return read_scene(data)
+
+
+def render(path, output, *, runtime=None, reference=None, keep_frames=False):
+    settings = scene_settings(path)
+    if settings:
+        from lazycut_scene import render_scene
+        return render_scene(settings, output, runtime, reference, keep_frames)
+    if runtime or reference or keep_frames:
+        raise ValueError("Scene options require a scene project")
     root, sources, report = project(path)
     output = Path(output).absolute()
     if output.suffix.lower() != '.mp4':
@@ -188,12 +201,36 @@ def main():
     export = sub.add_parser('render')
     export.add_argument('project')
     export.add_argument('output')
+    export.add_argument('--runtime', help='Trusted local Vulkan and browser installation')
+    export.add_argument('--reference', help='Numbered reference PNGs for scene QC')
+    export.add_argument('--keep-frames', action='store_true', help='Save the verified scene PNGs')
+    inspect = sub.add_parser('qc', help='Inspect existing scene PNGs without rendering')
+    inspect.add_argument('project')
+    inspect.add_argument('directory')
+    inspect.add_argument('--reference', help='Optional approved PNG sequence')
     args = cli.parse_args()
     try:
-        report = project(args.project)[2] if args.mode == 'check' else render(args.project, args.output)
+        if args.mode == 'qc':
+            settings = scene_settings(args.project)
+            if not settings:
+                raise ValueError("qc expects a scene project")
+            try:
+                from lazycut_qc import inspect_sequence
+            except ImportError as exc:
+                raise ValueError("Install requirements-scene.txt for QC") from exc
+            result = inspect_sequence(args.directory, settings['frames'], settings['width'],
+                                      settings['height'], reference=args.reference)
+            report = dict(settings, qc=result, ok=result["ok"], candidates=[])
+        elif args.mode == 'check':
+            report = scene_settings(args.project) or project(args.project)[2]
+        else:
+            report = render(args.project, args.output, runtime=args.runtime,
+                            reference=args.reference, keep_frames=args.keep_frames)
     except (ValueError, OSError, ZeroDivisionError, OverflowError) as exc:
         cli.error(str(exc))
     print(json.dumps(report, ensure_ascii=False, indent=2))
+    if args.mode == 'qc' and not report['ok']:
+        raise SystemExit(1)
 
 
 if __name__ == '__main__':
